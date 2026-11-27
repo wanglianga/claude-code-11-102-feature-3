@@ -223,6 +223,9 @@ class Task(Base):
     cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
     cancel_reason: Mapped[str | None] = mapped_column(String(300))
     replaces_task_id: Mapped[int | None] = mapped_column(ForeignKey("review.tasks.id"))
+    rule_change_id: Mapped[int | None] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     script: Mapped[Script] = relationship(foreign_keys=[script_id])
@@ -281,6 +284,15 @@ class SubmissionItem(Base):
     point_key: Mapped[str] = mapped_column(String(20), nullable=False)
     score: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
     comment: Mapped[str] = mapped_column(Text, nullable=False)
+    # Formal item lifecycle.  A migrated old item is SUPERSEDED and kept for
+    # provenance; only VALID items feed current double grading.
+    item_status: Mapped[str] = mapped_column(String(20), nullable=False, default="VALID", server_default="VALID")
+    # Fine-grained judgments the score was built from, e.g. {"A": true, "B": false}.
+    # Detail-only mapping is impossible when this is missing.
+    findings: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Where a migrated/new item came from (mapping id, origin submission/item...).
+    provenance: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    superseded_by_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     submission: Mapped[Submission] = relationship(back_populates="items")
 
@@ -403,3 +415,181 @@ class AuditLog(Base):
     entity_id: Mapped[int | None] = mapped_column(Integer)
     detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------
+# scoring-rule change governance
+# request -> independent comparative trial -> approval -> opinion migration
+# ---------------------------------------------------------------------------
+class RuleChangeRequest(Base):
+    __tablename__ = "rule_change_requests"
+    __table_args__ = {"schema": "review"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    subject_id: Mapped[int] = mapped_column(ForeignKey("review.subjects.id"), nullable=False)
+    rubric_id: Mapped[int] = mapped_column(ForeignKey("review.rubrics.id"), nullable=False)
+    point_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="DRAFT")
+
+    # Application content: what judgment conditions / weights change and scope.
+    change_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_conditions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    weight_change: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    effective_scope: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    scope_session_ids: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+    # Full executable rule definitions:
+    # old_rule/new_rule = {criteria, max_score, step, weights, conditions}
+    old_rule: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    new_rule: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # Approved detail mapping: {detail_keys, formula, weights, cap, step,
+    # no_new_judgment, proof}.  Mapping is usable only after approval.
+    mapping_spec: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    mapping_approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    trial_summary: Mapped[str | None] = mapped_column(Text)
+    approval_note: Mapped[str | None] = mapped_column(Text)
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TrialRound(Base):
+    __tablename__ = "trial_rounds"
+    __table_args__ = (
+        UniqueConstraint("change_id", "round_no", name="uq_trial_round_no"),
+        {"schema": "review"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    change_id: Mapped[int] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=False
+    )
+    round_no: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN")
+    return_reason: Mapped[str | None] = mapped_column(Text)
+    opened_by: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
+    returned_by: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TrialTask(Base):
+    """A trial grading assignment.  Deliberately separate from formal Task:
+    trial work never enters double grading and grants no adjudication power."""
+
+    __tablename__ = "trial_tasks"
+    __table_args__ = (
+        UniqueConstraint("round_id", "script_id", "reviewer_user_id", name="uq_trial_task"),
+        {"schema": "review"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    change_id: Mapped[int] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=False
+    )
+    round_id: Mapped[int] = mapped_column(ForeignKey("review.trial_rounds.id"), nullable=False)
+    script_id: Mapped[int] = mapped_column(ForeignKey("review.scripts.id"), nullable=False)
+    point_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    reviewer_user_id: Mapped[int] = mapped_column(ForeignKey("identity.users.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TrialOpinion(Base):
+    __tablename__ = "trial_opinions"
+    __table_args__ = {"schema": "review"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trial_task_id: Mapped[int] = mapped_column(
+        ForeignKey("review.trial_tasks.id"), nullable=False, unique=True
+    )
+    change_id: Mapped[int] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=False
+    )
+    round_id: Mapped[int] = mapped_column(ForeignKey("review.trial_rounds.id"), nullable=False)
+    script_id: Mapped[int] = mapped_column(ForeignKey("review.scripts.id"), nullable=False)
+    reviewer_user_id: Mapped[int] = mapped_column(ForeignKey("identity.users.id"), nullable=False)
+    score: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    findings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    comment: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MigrationCase(Base):
+    """One scoped script's migration under one approved rule change."""
+
+    __tablename__ = "migration_cases"
+    __table_args__ = (
+        UniqueConstraint("change_id", "script_id", name="uq_migration_case"),
+        {"schema": "review"},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    change_id: Mapped[int] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=False
+    )
+    script_id: Mapped[int] = mapped_column(ForeignKey("review.scripts.id"), nullable=False)
+    point_key: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    # Full publication_payload snapshot under the old rule at approval time.
+    old_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    old_exact_total: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    new_exact_total: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    score_delta: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    release_note: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MigrationItem(Base):
+    """One old independent opinion and its approved migration route/result."""
+
+    __tablename__ = "migration_items"
+    __table_args__ = {"schema": "review"}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    change_id: Mapped[int] = mapped_column(
+        ForeignKey("review.rule_change_requests.id"), nullable=False
+    )
+    case_id: Mapped[int] = mapped_column(ForeignKey("review.migration_cases.id"), nullable=False)
+    script_id: Mapped[int] = mapped_column(ForeignKey("review.scripts.id"), nullable=False)
+    point_key: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    origin_submission_id: Mapped[int] = mapped_column(
+        ForeignKey("review.submissions.id"), nullable=False
+    )
+    origin_item_id: Mapped[int] = mapped_column(
+        ForeignKey("review.submission_items.id"), nullable=False
+    )
+    origin_reviewer_user_id: Mapped[int | None] = mapped_column(ForeignKey("identity.users.id"))
+    origin_person_id: Mapped[int | None] = mapped_column(ForeignKey("identity.persons.id"))
+
+    old_score: Mapped[Decimal] = mapped_column(Numeric(8, 4), nullable=False)
+    old_findings: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    has_detail: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    mappable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    unmappable_reason: Mapped[str | None] = mapped_column(Text)
+    mapping_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+
+    route: Mapped[str] = mapped_column(String(20), nullable=False, default="RETRIAL")
+    state: Mapped[str] = mapped_column(String(30), nullable=False, default="PENDING")
+    candidate_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
+    candidate_submission_id: Mapped[int | None] = mapped_column(
+        ForeignKey("review.submissions.id"), nullable=True
+    )
+    retrial_task_id: Mapped[int | None] = mapped_column(ForeignKey("review.tasks.id"), nullable=True)
+    block_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

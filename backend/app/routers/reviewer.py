@@ -14,10 +14,11 @@ from ..constants import (
 from ..db import get_db
 from ..errors import conflict, forbidden, not_found
 from ..models import ReviewerQualification, Script, Submission, Task, User
-from ..schemas import DraftRequest, SubmitRequest
+from ..schemas import DraftRequest, SubmitRequest, TrialOpinionRequest
 from ..security import require_roles
 from ..services import dispatch as dispatch_service
 from ..services import review as review_service
+from ..services import rule_change as rule_change_service
 from ..services.common import rubric_points
 
 router = APIRouter(prefix="/api/reviewer", tags=["评阅人"])
@@ -154,6 +155,27 @@ def submit(
     return review_service.submit_task(db, actor=user, task_id=task_id, payload=payload)
 
 
+@router.get("/trials")
+def my_trials(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("REVIEWER")),
+) -> dict:
+    """Independent rule-change trial tasks. Never formal double grading."""
+    return rule_change_service.my_trial_tasks(db, user)
+
+
+@router.post("/trials/{trial_task_id}/submit")
+def submit_trial(
+    trial_task_id: int,
+    payload: TrialOpinionRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("REVIEWER")),
+) -> dict:
+    return rule_change_service.submit_trial_opinion(
+        db, actor=user, trial_task_id=trial_task_id, payload=payload
+    )
+
+
 @router.get("/tasks/{task_id}/peers")
 def peers(
     task_id: int,
@@ -163,7 +185,7 @@ def peers(
     task = _task_or_404(db, task_id)
     if task.reviewer_user_id != user.id:
         raise forbidden("该任务不属于当前评阅人")
-    from .models import Submission
+    from ..models import Submission
 
     submission = db.execute(select(Submission).where(Submission.task_id == task.id)).scalar_one_or_none()
     if submission is None:

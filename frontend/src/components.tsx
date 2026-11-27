@@ -107,12 +107,16 @@ const NAV: Record<string, { to: string; label: string }[]> = {
   ],
   REVIEWER: [
     { to: '/review', label: '我的评阅任务' },
+    { to: '/review/trials', label: '细则对照试评' },
   ],
   ADJUDICATOR: [
     { to: '/adjudicate', label: '裁定工作台' },
   ],
   PUBLICATION_REVIEWER: [
     { to: '/publish', label: '未齐清单与发布' },
+  ],
+  SUPERVISOR: [
+    { to: '/changes', label: '细则变更与迁移' },
   ],
   CANDIDATE: [
     { to: '/results', label: '我的成绩' },
@@ -124,6 +128,7 @@ const ROLE_LABEL: Record<string, string> = {
   REVIEWER: '评阅人',
   ADJUDICATOR: '裁定专家',
   PUBLICATION_REVIEWER: '发布复核员',
+  SUPERVISOR: '评分主管',
   CANDIDATE: '考生',
 }
 

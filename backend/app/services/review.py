@@ -72,21 +72,33 @@ def _point_spec(script: Script, key: str):
     return p
 
 
+def _rule_override(db: Session, task: Task) -> dict | None:
+    """New-rule bounds/criteria for a rule-change retrial task."""
+    if not task.rule_change_id:
+        return None
+    from .rule_change import new_rule_view
+
+    return new_rule_view(db, task)
+
+
 def task_view(db: Session, task: Task, *, reveal: bool = False) -> dict:
     """Anonymous review view: only this task's material scope and rubric slice."""
     script = task.script
     points = task_points(task)
+    rule_override = _rule_override(db, task)
     items = []
     for key in points:
         p = _point_spec(script, key)
+        ov = rule_override.get(key) if rule_override else None
         items.append(
             {
                 "point_key": p.point_key,
-                "title": p.title,
-                "criteria": p.criteria,
-                "max_score": fmt_decimal(p.max_score),
-                "step": fmt_decimal(p.step),
+                "title": p.title + ("（新细则重评）" if ov else ""),
+                "criteria": (ov or {}).get("criteria") or p.criteria,
+                "max_score": fmt_decimal((ov or {}).get("max_score") or p.max_score),
+                "step": fmt_decimal((ov or {}).get("step") or p.step),
                 "excerpt": (script.answer_excerpts or {}).get(p.point_key) or script.answer_text,
+                "rule_change_code": (ov or {}).get("rule_change_code"),
             }
         )
     draft = task.draft_items or []
@@ -151,6 +163,7 @@ def _validate_items(
 ) -> list[tuple[str, Decimal | None, str]]:
     allowed = set(task_points(task))
     seen: set[str] = set()
+    override = _rule_override(db, task) or {}
     result: list[tuple[str, Decimal | None, str]] = []
     for item in items:
         if item.point_key not in allowed:
@@ -163,12 +176,15 @@ def _validate_items(
             raise bad_request(f"评分点 {item.point_key} 重复提交", "DUPLICATE_POINT")
         seen.add(item.point_key)
         spec = _point_spec(script, item.point_key)
+        ov = override.get(item.point_key) or {}
+        max_score = ov.get("max_score") or to_decimal(spec.max_score)
+        step = ov.get("step") or to_decimal(spec.step)
         score: Decimal | None = None
         comment = (item.comment or "").strip()
         if item.score is not None:
             try:
                 score = validate_reviewer_score(
-                    item.score, max_score=to_decimal(spec.max_score), step=to_decimal(spec.step)
+                    item.score, max_score=max_score, step=step
                 )
             except ScoreValidationError as exc:
                 raise bad_request(str(exc), "INVALID_SCORE", point_key=item.point_key) from exc
@@ -227,6 +243,11 @@ def submit_task(db: Session, *, actor: User, task_id: int, payload: SubmitReques
         raise conflict("当前任务状态不允许提交", "TASK_NOT_SUBMITTABLE", status=task.status)
     script = lock_script(db, task.script_id)  # serialise submissions per script
     _revalidate_qualification(db, task, script, actor)
+    from .rule_change import assert_task_not_frozen, on_formal_submission
+
+    # An approved rule change freezes old-rule tasks: a late old-version
+    # submission must never jump straight into the new total.
+    assert_task_not_frozen(db, task)
     validated = _validate_items(db, script, task, payload.items, partial=False)
 
     # submit payload may be a superset? no — validated guaranteed every covered point.
@@ -261,6 +282,9 @@ def submit_task(db: Session, *, actor: User, task_id: int, payload: SubmitReques
     results = []
     for key in task_points(task):
         results.append(recompute_point(db, script, key))
+    # Rule-change bookkeeping for new-rule retrial tasks (marks migration items
+    # and refreshes case totals) before publication validity is re-evaluated.
+    on_formal_submission(db, task, submission)
     sync_publication_validity(db, script)
     state = collect_script_state(db, script)
     sync_script_status(db, script)

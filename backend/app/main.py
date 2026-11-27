@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from .config import get_settings
 from .db import SessionLocal, create_tables, engine
 from .errors import ApiError
-from .routers import adjudicator, auth, candidate, dispatcher, publisher, reviewer
+from .routers import adjudicator, auth, candidate, dispatcher, publisher, reviewer, supervisor
 from .seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -100,6 +100,7 @@ def demo_accounts() -> dict:
             {"username": "expert.wu", "role": "ADJUDICATOR", "label": "裁定专家 吴"},
             {"username": "expert.qian", "role": "ADJUDICATOR", "label": "裁定专家 钱"},
             {"username": "publisher.sun", "role": "PUBLICATION_REVIEWER", "label": "发布复核员 孙"},
+            {"username": "supervisor.zhou", "role": "SUPERVISOR", "label": "评分主管 周（细则变更/试评/迁移）"},
         ],
         "candidates": [
             {"username": "candidate.demo", "candidate_no": "C-2026-0001"},
@@ -111,5 +112,5 @@ def demo_accounts() -> dict:
     }
 
 
-for module in (auth, dispatcher, reviewer, adjudicator, publisher, candidate):
+for module in (auth, dispatcher, reviewer, adjudicator, publisher, candidate, supervisor):
     app.include_router(module.router)

@@ -165,6 +165,32 @@ export function PublishPage() {
                 published={preview.published_score ?? 0}
                 roundingNote={preview.rounding_note}
               />
+              {preview.rule_change_notes && preview.rule_change_notes.length > 0 && (
+                <div className="rule-change-notes">
+                  <b>细则变更与成绩差异说明（将写入发布快照）</b>
+                  {preview.rule_change_notes.map((n) => (
+                    <div key={n.change_id} className="rule-box" style={{ marginTop: 8 }}>
+                      <div><b>{n.change_code}</b> · 评分点 {n.point_key}</div>
+                      <div className="small">{n.release_note}</div>
+                      <div className="small muted">
+                        旧整卷总分 {n.old_exact_total ?? '—'} → 当前精确总分 {n.current_exact_total ?? '—'}
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn small"
+                    style={{ marginTop: 6 }}
+                    onClick={() => setExplanation((prev) =>
+                      prev.includes(preview.release_note_suggestion ?? '§')
+                        ? prev
+                        : `${preview.release_note_suggestion ?? ''}\n${prev}`,
+                    )}
+                  >
+                    将变更说明填入发布解释
+                  </button>
+                </div>
+              )}
               <div className="field" style={{ marginTop: 14 }}>
                 <label>发布解释（考生可见）</label>
                 <textarea className="textarea" value={explanation} onChange={(e) => setExplanation(e.target.value)} />

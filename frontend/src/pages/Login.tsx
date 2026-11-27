@@ -9,6 +9,7 @@ const HOME: Record<string, string> = {
   REVIEWER: '/review',
   ADJUDICATOR: '/adjudicate',
   PUBLICATION_REVIEWER: '/publish',
+  SUPERVISOR: '/changes',
   CANDIDATE: '/results',
 }
 
@@ -19,6 +20,7 @@ const GROUPS: { title: string; items: { username: string; role: string; label: s
       { username: 'dispatch.li', role: 'DISPATCHER', label: '派发员 李' },
       { username: 'dispatch.zhao', role: 'DISPATCHER', label: '派发员 赵（并发争用）' },
       { username: 'publisher.sun', role: 'PUBLICATION_REVIEWER', label: '发布复核员 孙' },
+      { username: 'supervisor.zhou', role: 'SUPERVISOR', label: '评分主管 周（细则变更）' },
       { username: 'expert.wu', role: 'ADJUDICATOR', label: '裁定专家 吴' },
       { username: 'expert.qian', role: 'ADJUDICATOR', label: '裁定专家 钱' },
     ],

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "盲评协作平台 API",
-    "description": "供派发员、评阅人、裁定专家与发布复核员使用的盲评协作平台。\n\n**核心规则**\n- 每份答卷的每个评分点独立双评；双评提交前双方互不可见分数与意见。\n- 两个有效独立评分差值 ≤ 阈值取精确均值；超过阈值由未参与该点评阅的第三人裁定，裁定须在该点范围内并写明理由。\n- 未齐双评或未结裁定不得发布；缺评分不按 0 补足。\n- 发布精度为整数分：先累加各点精确得分，再对非负总分做一次十进制四舍五入（小数部分 <0.5 舍、≥0.5 进 1）。\n- 原始评阅意见与精确分保留，不被最终总分覆盖；考生仅可查询本人已批准成绩与解释。\n\n演示账号见 `GET /api/meta/accounts`（口令 Passw0rd!，仅隔离开发环境）。",
+    "description": "供派发员、评阅人、裁定专家与发布复核员使用的盲评协作平台。考生身份与答题内容分开保管；双评提交前双方互不可见；每点取得两个有效独立评分后按差值阈值决定取均值或转第三人裁定；发布时先累加各点精确得分，再对非负总分做一次四舍五入。",
     "version": "1.0.0"
   },
   "paths": {
@@ -1214,6 +1214,94 @@
         }
       }
     },
+    "/api/reviewer/trials": {
+      "get": {
+        "tags": [
+          "评阅人"
+        ],
+        "summary": "My Trials",
+        "description": "Independent rule-change trial tasks. Never formal double grading.",
+        "operationId": "my_trials_api_reviewer_trials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response My Trials Api Reviewer Trials Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/reviewer/trials/{trial_task_id}/submit": {
+      "post": {
+        "tags": [
+          "评阅人"
+        ],
+        "summary": "Submit Trial",
+        "operationId": "submit_trial_api_reviewer_trials__trial_task_id__submit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trial_task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Trial Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialOpinionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Submit Trial Api Reviewer Trials  Trial Task Id  Submit Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reviewer/tasks/{task_id}/peers": {
       "get": {
         "tags": [
@@ -1593,6 +1681,649 @@
           }
         ]
       }
+    },
+    "/api/supervisor/board": {
+      "get": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Board",
+        "operationId": "board_api_supervisor_board_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Board Api Supervisor Board Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/supervisor/options": {
+      "get": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Options",
+        "operationId": "options_api_supervisor_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Options Api Supervisor Options Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/supervisor/changes": {
+      "get": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "List Changes",
+        "operationId": "list_changes_api_supervisor_changes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Changes Api Supervisor Changes Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Create Change",
+        "operationId": "create_change_api_supervisor_changes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRuleChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Create Change Api Supervisor Changes Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/supervisor/changes/{change_id}": {
+      "get": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Change Detail",
+        "operationId": "change_detail_api_supervisor_changes__change_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Change Detail Api Supervisor Changes  Change Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/plan-preview": {
+      "get": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Plan Preview",
+        "operationId": "plan_preview_api_supervisor_changes__change_id__plan_preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Plan Preview Api Supervisor Changes  Change Id  Plan Preview Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/trial/start": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Start Trial",
+        "operationId": "start_trial_api_supervisor_changes__change_id__trial_start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTrialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Start Trial Api Supervisor Changes  Change Id  Trial Start Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/trial/return": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Return Trial",
+        "operationId": "return_trial_api_supervisor_changes__change_id__trial_return_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnTrialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Return Trial Api Supervisor Changes  Change Id  Trial Return Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/trial/close": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Close Trial",
+        "operationId": "close_trial_api_supervisor_changes__change_id__trial_close_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseTrialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Close Trial Api Supervisor Changes  Change Id  Trial Close Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/approve": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Approve",
+        "operationId": "approve_api_supervisor_changes__change_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Approve Api Supervisor Changes  Change Id  Approve Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/scope": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Amend Scope",
+        "operationId": "amend_scope_api_supervisor_changes__change_id__scope_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopeAmendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Amend Scope Api Supervisor Changes  Change Id  Scope Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/migration-items/{item_id}/route": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Set Route",
+        "operationId": "set_route_api_supervisor_migration_items__item_id__route_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemRouteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Set Route Api Supervisor Migration Items  Item Id  Route Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/changes/{change_id}/scripts/{script_id}/start": {
+      "post": {
+        "tags": [
+          "评分主管·细则变更"
+        ],
+        "summary": "Start Case",
+        "operationId": "start_case_api_supervisor_changes__change_id__scripts__script_id__start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "change_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Change Id"
+            }
+          },
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Script Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Start Case Api Supervisor Changes  Change Id  Scripts  Script Id  Start Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1623,6 +2354,55 @@
           "reason"
         ],
         "title": "AdjudicationRequest"
+      },
+      "ApproveChangeRequest": {
+        "properties": {
+          "approval_note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 5,
+            "title": "Approval Note"
+          },
+          "mapping_approved": {
+            "type": "boolean",
+            "title": "Mapping Approved",
+            "default": false
+          },
+          "mapping_spec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MappingSpecInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default_route": {
+            "type": "string",
+            "title": "Default Route",
+            "default": "AUTO"
+          },
+          "routes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval_note"
+        ],
+        "title": "ApproveChangeRequest"
       },
       "AssignAdjudicatorRequest": {
         "properties": {
@@ -1664,6 +2444,125 @@
           "reason"
         ],
         "title": "CancelTaskRequest"
+      },
+      "CloseTrialRequest": {
+        "properties": {
+          "trial_summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Summary"
+          }
+        },
+        "type": "object",
+        "title": "CloseTrialRequest"
+      },
+      "CreateRuleChangeRequest": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Title"
+          },
+          "subject_id": {
+            "type": "integer",
+            "title": "Subject Id"
+          },
+          "rubric_id": {
+            "type": "integer",
+            "title": "Rubric Id"
+          },
+          "point_key": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Point Key"
+          },
+          "change_summary": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 5,
+            "title": "Change Summary"
+          },
+          "changed_conditions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Conditions"
+          },
+          "weight_change": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Change"
+          },
+          "effective_scope": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Effective Scope"
+          },
+          "scope_session_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Scope Session Ids"
+          },
+          "new_rule": {
+            "$ref": "#/components/schemas/RuleDefinitionInput"
+          },
+          "mapping_spec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MappingSpecInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "subject_id",
+          "rubric_id",
+          "point_key",
+          "change_summary",
+          "effective_scope",
+          "scope_session_ids",
+          "new_rule"
+        ],
+        "title": "CreateRuleChangeRequest"
       },
       "DispatchRequest": {
         "properties": {
@@ -1721,6 +2620,19 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "ItemRouteRequest": {
+        "properties": {
+          "route": {
+            "type": "string",
+            "title": "Route"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route"
+        ],
+        "title": "ItemRouteRequest"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -1742,6 +2654,84 @@
           "password"
         ],
         "title": "LoginRequest"
+      },
+      "MappingSpecInput": {
+        "properties": {
+          "detail_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Detail Keys"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula",
+            "default": "weighted_flags"
+          },
+          "weights": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Weights"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "no_new_judgment": {
+            "type": "boolean",
+            "title": "No New Judgment",
+            "default": false
+          },
+          "proof": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Proof"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail_keys",
+          "weights",
+          "proof"
+        ],
+        "title": "MappingSpecInput"
       },
       "PublishRequest": {
         "properties": {
@@ -1798,6 +2788,21 @@
         ],
         "title": "QualificationRequest"
       },
+      "ReturnTrialRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ReturnTrialRequest"
+      },
       "RevokeQualificationRequest": {
         "properties": {
           "reason": {
@@ -1812,6 +2817,100 @@
           "reason"
         ],
         "title": "RevokeQualificationRequest"
+      },
+      "RuleDefinitionInput": {
+        "properties": {
+          "criteria": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Criteria"
+          },
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Max Score",
+            "default": "6"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Step",
+            "default": "1"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria"
+        ],
+        "title": "RuleDefinitionInput"
+      },
+      "ScopeAmendRequest": {
+        "properties": {
+          "add_script_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Add Script Ids"
+          },
+          "remove_script_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Remove Script Ids"
+          }
+        },
+        "type": "object",
+        "title": "ScopeAmendRequest"
       },
       "ScoreItemInput": {
         "properties": {
@@ -1853,6 +2952,39 @@
         ],
         "title": "ScoreItemInput"
       },
+      "StartTrialRequest": {
+        "properties": {
+          "reviewer_user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Reviewer User Ids"
+          },
+          "script_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Script Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reviewer_user_ids"
+        ],
+        "title": "StartTrialRequest"
+      },
       "SubmitRequest": {
         "properties": {
           "items": {
@@ -1868,6 +3000,50 @@
           "items"
         ],
         "title": "SubmitRequest"
+      },
+      "TrialOpinionRequest": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Score"
+          },
+          "findings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Findings"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 2,
+            "title": "Comment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "comment"
+        ],
+        "title": "TrialOpinionRequest"
       },
       "ValidationError": {
         "properties": {
@@ -1909,11 +3085,5 @@
         "scheme": "bearer"
       }
     }
-  },
-  "servers": [
-    {
-      "url": "/",
-      "description": "本服务"
-    }
-  ]
+  }
 }

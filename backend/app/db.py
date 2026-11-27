@@ -53,6 +53,27 @@ def create_tables() -> None:
     from . import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_additive_columns()
+
+
+def _ensure_additive_columns() -> None:
+    """Idempotent additive migrations for volumes created by the 0-1 baseline.
+
+    ``create_all`` creates missing tables but never alters existing ones, so
+    columns introduced by the rule-change feature are added here when absent.
+    Fresh databases already have them and every statement is a no-op.
+    """
+    statements = (
+        "ALTER TABLE review.tasks ADD COLUMN IF NOT EXISTS rule_change_id INTEGER",
+        "ALTER TABLE review.submission_items ADD COLUMN IF NOT EXISTS item_status VARCHAR(20) NOT NULL DEFAULT 'VALID'",
+        "ALTER TABLE review.submission_items ADD COLUMN IF NOT EXISTS findings JSONB",
+        "ALTER TABLE review.submission_items ADD COLUMN IF NOT EXISTS provenance JSONB NOT NULL DEFAULT '{}'::jsonb",
+        "ALTER TABLE review.submission_items ADD COLUMN IF NOT EXISTS superseded_by_item_id INTEGER",
+        "UPDATE review.submission_items SET item_status = 'VALID' WHERE item_status IS NULL",
+    )
+    with engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
 
 
 def drop_tables() -> None:

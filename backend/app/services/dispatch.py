@@ -364,13 +364,26 @@ def replacement_task(db: Session, *, actor: User, task_id: int, reason: str) -> 
         status=TASK_OPEN,
         estimated_minutes=task.estimated_minutes,
         replaces_task_id=task.id,
+        rule_change_id=task.rule_change_id,
     )
     db.add(new)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError as exc:
         db.rollback()
         raise conflict("无法创建替代任务，请稍后重试", "REPLACEMENT_FAILED") from exc
+    # Keep rule-change migration bookkeeping pointed at the live retrial task.
+    if task.rule_change_id:
+        from ..models import MigrationItem
+
+        mi = db.execute(
+            select(MigrationItem).where(MigrationItem.retrial_task_id == task.id)
+        ).scalar_one_or_none()
+        if mi is not None:
+            mi.retrial_task_id = new.id
+            from ..constants import MIG_ITEM_RETRIAL_OPEN
+
+            mi.state = MIG_ITEM_RETRIAL_OPEN
     audit(
         db,
         actor_user_id=actor.id,

@@ -121,6 +121,9 @@ def publication_preview(db: Session, *, actor: User, script_id: int) -> dict:
         "published_score": published,
         "rounding_note": describe_rounding(exact, published),
         "snapshot_hash": payload["snapshot_hash"],
+        "rule_change_notes": payload.get("rule_change_notes", []),
+        "release_note_suggestion": payload.get("rule_change_release_note", ""),
+        "pending_rule_changes": payload.get("pending_rule_changes", []),
     }
     existing = db.execute(
         select(PublicationPreview).where(
@@ -196,6 +199,8 @@ def publish(db: Session, *, actor: User, script_id: int, explanation: str, expec
             "score_revision": script.score_revision,
             "points": payload["points"],
             "exact_total": payload["exact_total"],
+            "rule_change_notes": payload.get("rule_change_notes", []),
+            "rule_change_release_note": payload.get("rule_change_release_note", ""),
         },
         explanation=explain,
         snapshot_hash=payload["snapshot_hash"],

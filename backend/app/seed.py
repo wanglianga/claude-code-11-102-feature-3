@@ -239,7 +239,11 @@ def _user(db: Session, username: str, display: str, role: str, person_name: str,
 def seed(db: Session) -> dict:
     already = db.execute(select(User).where(User.username == "dispatch.li")).scalar_one_or_none()
     if already is not None:
-        return {"seeded": False}
+        # Existing volumes still receive the additive rule-change demo fixture.
+        from .seed_rule_change import seed_rule_change_demo
+
+        extra = seed_rule_change_demo(db)
+        return {"seeded": False, "rule_change_demo": extra}
 
     subjects = {}
     subjects["SUB-ESSAY"] = _subject(db, "SUB-ESSAY", "议论文写作", "样例科目：议论文")
@@ -330,6 +334,9 @@ def seed(db: Session) -> dict:
                     )
 
     db.commit()
+    from .seed_rule_change import seed_rule_change_demo
+
+    rule_change_demo = seed_rule_change_demo(db)
     return {
         "seeded": True,
         "scripts": script_ids,
@@ -337,4 +344,5 @@ def seed(db: Session) -> dict:
         "subjects": {k: v.id for k, v in subjects.items()},
         "users": {k: v.id for k, v in users.items()},
         "candidates": {k: v.id for k, v in candidate_users.items()},
+        "rule_change_demo": rule_change_demo,
     }

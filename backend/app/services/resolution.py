@@ -14,6 +14,7 @@ from ..constants import (
     DISPUTE_OPEN,
     DISPUTE_STALE,
     DISPUTE_SUPERSEDED,
+    ITEM_VALID,
     POINT_ADJUDICATED,
     POINT_DISPUTE_ASSIGNED,
     POINT_DISPUTE_OPEN,
@@ -66,6 +67,7 @@ def valid_submissions(
         .where(
             Submission.script_id == script_id,
             SubmissionItem.point_key == point_key,
+            SubmissionItem.item_status == ITEM_VALID,
             Submission.status == SUBMISSION_VALID,
             Task.status.in_(TASK_ACTIVE_STATUSES),
         )
@@ -256,6 +258,11 @@ def publication_payload(db: Session, script: Script) -> dict:
     state = collect_script_state(db, script)
     scores = [to_decimal(p["effective_score"]) for p in state["points"] if p["effective_score"]]
     total = exact_total(scores) if state["ready"] else None
+    # Rule-change release notes / score deltas are part of the frozen snapshot so
+    # a publication cannot silently drop the change explanation.
+    from .rule_change import publication_rule_context
+
+    rule_ctx = publication_rule_context(db, script, total)
     payload = {
         "script_id": script.id,
         "script_code": script.script_code,
@@ -276,6 +283,9 @@ def publication_payload(db: Session, script: Script) -> dict:
         "exact_total": f"{total:.4f}" if total is not None else None,
         "ready": state["ready"],
         "unresolved": state["unresolved"],
+        "rule_change_notes": rule_ctx["notes"],
+        "rule_change_release_note": rule_ctx["suggestion"],
+        "pending_rule_changes": rule_ctx["pending_changes"],
     }
     payload["snapshot_hash"] = snapshot_hash(payload)
     return payload

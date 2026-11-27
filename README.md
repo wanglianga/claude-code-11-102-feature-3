@@ -21,7 +21,7 @@ docker compose up --build
 - 前端：<http://localhost:8080>
 - 后端 API：<http://localhost:8000/api/health>
 - 接口文档（FastAPI 自动 OpenAPI 3.0.3 + Swagger UI）：<http://localhost:8000/docs>、<http://localhost:8000/openapi.json>
-  仓库内另有一份静态导出：`docs/openapi.json`（34 个路径，OpenAPI 3.0.3）。
+  仓库内另有一份静态导出：`docs/openapi.json`（48 个路径，OpenAPI 3.0.3）。
   本地后端直接提供 Swagger UI；容器模式下 nginx 已把 `/docs`、`/openapi.json` 反代到后端。
 
 首次启动后端会自动建 schema/表并写入演示数据（匿名卷、评分细则、账号、资格与身份映射）。
@@ -64,6 +64,7 @@ npm run dev                 # http://127.0.0.1:5173，/api 已代理到 8000
 | 评阅人 | `reviewer.alias` | **与 `reviewer.a` 属于同一人员**的第二个账号（用于“同一人不能双账号同点评阅”演示） |
 | 裁定专家 | `expert.wu` / `expert.qian` | 均有两点评分点裁定资格 |
 | 发布复核员 | `publisher.sun` | 未齐清单 / 发布预览 / 批准发布 |
+| 评分主管 | `supervisor.zhou` | **细则变更申请、对照试评、批准投用、受影响评分迁移** |
 | 考生 | `candidate.demo`（C-2026-0001） | 对应匿名卷 S-2026-001 |
 | 考生 | `candidate.half`（C-2026-0002） | 对应匿名卷 S-2026-002（半分步长案例） |
 | 考生 | `candidate.edge`（C-2026-0003） | 对应匿名卷 S-2026-003（边缘总分案例） |
@@ -75,19 +76,29 @@ npm run dev                 # http://127.0.0.1:5173，/api 已代理到 8000
 - `S-2026-002`、`S-2026-003`：两点细则（H1/H2，满分 10、**步长 0.5**）
 - `S-2026-004`：两点细则（P1/P2，步长 1）
 - 同一科目下 `RB-ESSAY-2P`（步长 1）与 `RB-ESSAY-HALF`（步长 0.5）两份细则，分数上限与步长均来自细则，不写死。
+- **细则变更演练科目 `SUB-AB6` / 细则 `RB-AB6` / 评分点 `ABX`（满分 6）**：
+  - 旧规则：证据链 **A 成立得 3**、结论 **B 成立得 3**；新规则仅改权重为 **A=2、B=4**，上限仍 6，判断条件不变。
+  - `RC-AB-11 / RC-AB-10 / RC-AB-01 / RC-AB-00`：A/B 四种组合匿名作答，各带两份保留 A/B 判定的旧独立意见（旧分 6/3/3/0 → 新分 6/**2**/**4**/0）。
+  - `RC-AB-T3`：一份 A-only 3 分且有 A/B 细目（可映射为 2），另一份**只存旧总分 3、缺 A/B 细目（不能反推，必须重评/补证）**。
+  - `RC-AB-DSP`：旧意见 3（仅 A）与 0（均不成立），旧差值 3 已按旧细则裁定为 3；映射后 2 与 0、差值 2 ≤ 阈值 → 按平台规则取**均值 1**，旧裁定保留为 `SUPERSEDED` 存档但不再是新细则结果。
+  - `RC-AB-LATE`：一份已交旧意见 + 一个评阅人乙已领取未提交的旧任务，用于“批准后旧任务迟到提交被冻结”。
+  - 已播种一份 `RC-AB-W2` 变更申请，状态 `TRIAL_CLOSED`，含一轮独立试评意见（评阅人丙/丁），主管登录即可看到对照与两路迁移计划。
 
 ---
 
 ## 验证方式
 
-### 自动化测试（34 项，已实际执行：34 passed）
+### 自动化测试（44 项，已实际执行：44 passed）
 
 ```bash
 cd backend
 TEST_DATABASE_URL=postgresql+psycopg://ccdev:ccdev@127.0.0.1:5432/blind_review_test \
   .venv/bin/python -m pytest tests/ -q
-# => 34 passed
+# => 44 passed
 ```
+
+> 最近一次完整执行：基线 34 项 + 细则变更新增 10 项，结果 `44 passed`（约 4–5 分钟，每个用例重建并播种库）。
+> 前端 `cd frontend && npm install && npm run build`（`tsc -b` 严格模式 + vite）也已实际执行通过。
 
 覆盖内容：
 
@@ -97,6 +108,7 @@ TEST_DATABASE_URL=postgresql+psycopg://ccdev:ccdev@127.0.0.1:5432/blind_review_t
 | `tests/test_workflow.py` | 两点样例全过程（P1 4/6→5；P2 1/5→裁定→3→发布 8）；双评提交前互相不可见；同人双账号同点被拒；重复提交被拒；步长与越界评分点被拒；暂存→提交；资格撤销阻断提交；**任务取消后旧提交作废**；资格撤销使已提交评分作废；两位派发员争用最后一位专家（一人 409、专家释放后可再分配）；裁定资格撤销释放进行中的裁定；**发布后新分歧使已发布结果失效**；整卷任务必须覆盖全部评分点 |
 | `tests/test_allocation.py` | 整卷 2 任务/8 分钟 vs 拆点 4 任务/6 分钟的预计；重复账号不放大合格人数（按人员计数）；跨卷“最后一位专家”被两位派发员争用（其一 409，专家释放后可再分配）；整卷与拆点在同一组分数下得到相同评分结果（P1 均值、P2 分歧） |
 | `tests/test_privacy.py` | 派发/评阅接口不含考生身份；考生访问员工接口 403；拆点任务只见本点作答与细则；发布快照被篡改/过期时拒绝发布；缺评不按 0 补足；裁定人不得为该点评阅人；发布后原始评阅意见仍保留 |
+| `tests/test_rule_change.py`（10 项） | A/B 四组合映射 6/2/4/0；缺 A/B 细目的旧总分 3 不可反推；试评提交/退回且独立于正式双评、不授予裁定资格；批准映射并切换后 DSP 旧裁定 3/0 → 2/0 → **均值 1**、旧裁定存档为 `SUPERSEDED`；T3 一侧映射+一侧重评在补齐前仅 `ONE_SUBMISSION`，补齐后成双评；发布预览/发布携带变更说明与分差；批准后撤销原意见阻断映射、改重评后完成；批准后追加场次并**冻结旧任务迟到提交（409 `RULE_OLD_VERSION_FROZEN`）**、未开始场次可移出范围；改变 A 成立条件使映射批准被拒（`MAPPING_NOT_APPROVABLE`）只能重评；多点细则只迁移 P1 时 **P2 旧意见与结论不重开**，P1 重评补齐后整卷重新齐备 |
 
 ### 端到端演示脚本（已实际跑通）
 
@@ -126,9 +138,17 @@ cd backend && .venv/bin/uvicorn app.main:app --port 8000 &
 8. **争用最后专家**：两个派发员同时把同一专家指派给两个不同分歧，后提交者收到 409（专家正忙），前一项裁定后可再分配。
 9. **资格撤销**：资格管理页选择“评阅资格”撤销 `reviewer.a` 的 P1 资格 → 其相关任务被取消、未提交草稿无法提交；若该点已提交则退回“仅一份有效评分”。选择“裁定资格”撤销 `expert.wu` 的 P2 资格 → 其进行中的该点裁定事项回到“待分配”，可由 `expert.qian` 接手；被撤销者再被指派将被拒。
 10. **考生查询**：`candidate.demo` → 我的成绩只显示本人已批准分数与解释；`candidate.half` 看不到他人成绩。
+11. **细则变更 / 试评 / 迁移（本题主流程）**：用 `supervisor.zhou` 登录进入“细则变更与迁移”，打开 `RC-AB-W2`：
+    - 在“迁移计划”对照查看 A/B 四组合的旧分与映射新分（仅 A：3→2；仅 B：3→4），以及 `RC-AB-T3` 中“缺 A/B 细目、只有旧总分 3”的意见被标红“不可映射”及原因；每张表同时给出“全部重评需要多少个新评任务/等待新双评与分歧”。
+    - 在“对照试评记录”查看独立试评意见；可新建申请 → 开放试评（选 `reviewer.c/d`）→ 用评阅人账号在“细则对照试评”页提交 → 主管**退回试评**（意见仍保留）或完成试评。试评不出现在正式任务/双评中，试评人也不会进入裁定资格名单。
+    - “完成试评”后勾选映射证明、选择总策略（推荐 AUTO）→ **批准投用**。批准后旧规则未提交任务即被冻结。
+    - 对每个场次点“执行本点切换”：四组合直接 DONE；`RC-AB-DSP` 显示新均值 **1**、分差 −2，旧裁定在库中保留为已取代；`RC-AB-T3` 变为“仅一份有效评分”，按提示用 `reviewer.c` 在“我的评阅任务”领取并提交重评任务后才回到双评均值 2。
+    - 在“批准后的适用场次”把 `RC-AB-LATE` **追加**进范围：用 `reviewer.b` 对其旧的已领取任务提交会收到 409 `RULE_OLD_VERSION_FROZEN`（迟到提交被拒）；未开始切换的 `RC-AB-00` 可被移出范围。
+    - 迁移中若原意见被撤销（资格管理撤销 `reviewer.a` 的 `ABX` 资格），对应映射项标 `BLOCKED_WITHDRAWN`，主管看板出现红色待办，把该意见改为“重评”后才能切换。
+    - 切到 `publisher.sun` 打开发布预览，可见“细则变更与成绩差异说明”，可一键填入发布解释后发布（DSP 新发布分为 1）。
 
 > 说明：本环境无可用浏览器（缺少 Chromium 依赖的系统库），界面清单为待人工执行的步骤；
-> 上述后端行为已由 34 项自动化测试与 `scripts/demo_flow.py` 实际跑通覆盖。
+> 上述后端行为已由 44 项自动化测试与 `scripts/demo_flow.py` 实际跑通覆盖，前端已通过 `tsc -b` 严格类型检查与生产构建。
 
 ---
 
@@ -162,6 +182,22 @@ cd backend && .venv/bin/uvicorn app.main:app --port 8000 &
 - 考生查询只返回本人已批准成绩与已批准解释，不返回评分点、评阅意见、他人信息。
 - 判重按**人员**（`person_id`）而非账号执行，`reviewer.alias` 与 `reviewer.a` 共享人员，无法完成同点评阅。
 
+### 细则变更治理：申请 → 对照试评 → 批准 → 迁移
+
+为避免“直接改一条规则、所有总分自行跳变”，细则变更被建模为独立的受治理流程（`services/rule_change.py`、`routers/supervisor.py`，角色 `SUPERVISOR`）：
+
+1. **变更申请 `rule_change_requests`**：注明科目、细则、评分点、适用场次（匿名卷 id 列表）、改变的判断条件 `changed_conditions` 或权重 `weight_change`、生效范围，以及可执行的新旧规则定义与细目映射说明。
+2. **对照试评 `trial_rounds/trial_tasks/trial_opinions`**：试评任务与意见保存在独立表，**不写 `tasks/submissions`**，因此永不进入 `valid_submissions`、不计双评、不产生裁定；可多轮“开放 → 退回（意见保留）→ 重开 / 完成”。试评也不写入 `ADJUDICATE` 资格，不授予正式裁定权。
+3. **批准边界**：只有 `TRIAL_CLOSED` 的申请可批准；批准时落 `migration_cases/migration_items` 计划与旧规则快照。映射只有在 ① 显式批准、② 声明并证明“新规则不新增判断、旧细目充分”、③ 新规则**未改变**所依赖细目的成立条件时才可用；改变条件（如提高 A 的认定门槛）会使原映射全局失效，只能重评。任何“选择映射但实际不可映射”的意见都会在批准时被 400 拒绝。
+4. **两路迁移（逐份旧独立意见选择，绝不先平均再换算）**：
+   - **细目映射 `MAPPING`**：仅用旧 `SubmissionItem.findings`（如 `{A:true,B:false}`）按获准公式 `2*A+4*B` 计算新分；**缺细目时不能用旧总分反推**。映射生成带来源 `provenance` 的 `MIGRATION` 正式任务/提交，旧细目置 `SUPERSEDED` 留存。
+   - **重新评阅 `RETRIAL`**：为该侧新建 `SPLIT_POINTS` 正式任务（带 `rule_change_id`，评阅页展示新细则），由未覆盖过该点的独立评阅人领取，重新走双评与分歧。
+5. **原子切换，杜绝半侧双评**：执行某卷某点切换时，在同一事务内把该点**全部旧细目置 `SUPERSEDED`**，并为映射侧生成正式新意见、为重评侧开新任务。切换后该点的有效意见只可能全部来自“新细则组合”：两侧映射→立即重算；含重评→有效数 <2，显示 `ONE_SUBMISSION/INCOMPLETE`，**不会**出现一条旧分 + 一条新分的伪双评。未变更评分点的细目完全不动，故不重开。
+6. **冻结与迟到提交**：批准后，范围内旧规则的未提交任务在提交时被 `assert_task_not_frozen` 以 `RULE_OLD_VERSION_FROZEN` 拒绝；带 `rule_change_id` 的重评任务按新细则正常提交。
+7. **撤销并发**：批准后、切换前若原意见被撤销（资格撤销/任务取消导致 `Submission` 失效），映射项置 `BLOCKED_WITHDRAWN` 并阻断切换，主管须将其改走重评。
+8. **分歧与裁定不沿用**：每点迁移后调用同一个 `recompute_point` 重新判断差值；新意见 id/分数对与旧分歧不同，旧 `ADJUDICATED` 分歧被置 `SUPERSEDED` 但保留 `final_score/reason` 作为旧细则事实。例：旧 3/0 差 3 已裁定 3 → 映射 2/0 差 2（≤ 阈值 2）→ 精确均值 **1**，旧裁定不再是新细则正式结果。
+9. **整卷组合与发布说明**：`publication_payload` 附带 `rule_change_notes`、旧整卷总分→当前精确总分的分差与建议发布说明，并纳入快照哈希；迁移引起的分数变化会使旧发布快照按既有机制失效，发布复核员须用同一批准组合的新快照重新发布。主管看板 `/api/supervisor/board` 汇总阻断项、等待重评/新分歧、待重新发布等待办。
+
 ## 目录结构
 
 ```
@@ -169,16 +205,21 @@ backend/
   app/
     main.py            FastAPI 应用、异常处理、健康检查
     config.py db.py security.py schemas.py errors.py constants.py
-    models.py          identity / review 两个 schema 的 ORM 模型
+    models.py          identity / review 两个 schema 的 ORM 模型（含 rule_change/trial/migration 表）
     scoring.py         Decimal 精确算分、步长/上限校验、一次性四舍五入
     seed.py            演示数据（匿名卷、细则、账号、资格、身份映射）
+    seed_rule_change.py A/B 六分点、四组合、缺细目/旧裁定/迟到任务与试评演示数据
     services/          dispatch 派发 · review 评阅 · resolution 点状态推导
                        adjudication 裁定 · publication 发布 · qualification 资格
+                       rule_change 细则变更/试评/映射/迁移切换/冻结/主管看板
     routers/           auth · dispatcher · reviewer · adjudicator · publisher · candidate
-  tests/               test_scoring · test_workflow · test_privacy
+                       supervisor（细则变更与迁移，SUPERVISOR 角色）
+  tests/               test_scoring · test_workflow · test_allocation · test_privacy
+                       test_rule_change（10 项细则变更/迁移用例）
   scripts/demo_flow.py 端到端演示脚本
 frontend/
-  src/                 角色页面：派发/资格/分歧分配、评阅/评分、裁定、发布、考生成绩
+  src/                 角色页面：派发/资格/分歧分配、评阅/评分、细则对照试评、裁定、
+                       发布、考生成绩、评分主管“细则变更与迁移”控制台（RuleChanges.tsx）
 docker-compose.yml     一键启动（PostgreSQL + 后端 + 前端 nginx）
 ```
 

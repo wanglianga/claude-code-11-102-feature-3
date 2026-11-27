@@ -187,3 +187,22 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .main { padding: 16px; }
   .login-card .account-list { grid-template-columns: 1fr; }
 }
+
+/* ---- scoring-rule change feature ---- */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
+.check-line { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check-line input { width: 16px; height: 16px; }
+.answer-box { background: var(--bg-soft, #f6f7fb); border: 1px solid var(--border, #e6e8f0); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.scope-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.scope-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border, #dfe3ee); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; background: #fff; cursor: pointer; }
+.scope-chip.on { background: #eef3ff; border-color: var(--primary, #3457d5); color: var(--primary, #3457d5); font-weight: 600; }
+.scope-chip input { width: 14px; height: 14px; }
+.chip-x { border: none; background: transparent; cursor: pointer; font-size: 15px; line-height: 1; color: inherit; padding: 0 0 0 2px; }
+.todo-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg-soft, #f6f7fb); font-size: 13px; }
+.todo-row.sev-danger { background: #fdeeee; }
+.todo-row.sev-warning { background: #fdf6e7; }
+.script-plan { margin-bottom: 14px; }
+.script-plan > b { display: block; margin-bottom: 4px; }
+.small-input { padding: 4px 8px; font-size: 12.5px; min-width: 150px; }
+.approve-box { margin-top: 14px; padding: 14px; border: 1px dashed var(--primary, #3457d5); border-radius: 10px; background: #f7f9ff; }
+.rule-change-notes { margin-top: 14px; }
